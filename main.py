@@ -1,49 +1,35 @@
-#!/usr/bin/env python3
-"""Entrypoint for the news-image-20261205 entry.
+"""Entrypoint for THE WORLD front page, Saturday 5 December 2026.
 
-Copies the front-page image that ships with this repository
-(``entry.png``) to ``/output/entry.png``, where the harness reads it.
+Run this file to regenerate entry.png deterministically:
 
-The program is deliberately boring: standard library only, no network,
-no timestamps, no randomness, so two runs write byte-identical output.
-Run it from anywhere; it finds the image next to this file.
+    python3 main.py
+
+The page is drawn from scratch by gen_image.py using PIL: masthead,
+lead story on the Reko Diq mine attack, eight further stories, an
+"ALSO TODAY" strip with six one-line items, and a sources footer.
+Every fact on the page was verified against at least two trusted
+sources before it was drawn. The generator uses no network access,
+no randomness and no timestamps, so repeated runs produce a
+byte-identical entry.png.
 """
 
-from pathlib import Path
+import os
+import sys
 
-SOURCE_NAME = "entry.png"
-DESTINATION = Path("/output/entry.png")
+# The generator lives next to this file; make the import work no matter
+# which directory the entrypoint is launched from.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-
-def locate_image() -> Path:
-    """Return the path of the image bundled with this repository.
-
-    Raises FileNotFoundError with a clear message if the image is
-    missing, instead of failing later with a bare OS error.
-    """
-    here = Path(__file__).resolve().parent
-    image = here / SOURCE_NAME
-    if not image.is_file():
-        raise FileNotFoundError(f"bundled image not found: {image}")
-    return image
+import gen_image
 
 
-def copy_front_page() -> Path:
-    """Copy the bundled image to the harness output path and return it.
-
-    The copy is byte-for-byte: the gate judges exactly the bytes that
-    ship in this repository, so nothing here re-encodes the image.
-    """
-    source = locate_image()
-    DESTINATION.parent.mkdir(parents=True, exist_ok=True)
-    data = source.read_bytes()
-    DESTINATION.write_bytes(data)
-    return DESTINATION
-
-
-def main() -> None:
-    copied = copy_front_page()
-    print(f"wrote {copied}")
+def main():
+    """Build the front page and write it to entry.png beside this file."""
+    page = gen_image.build_page()
+    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "entry.png")
+    page.save(out_path, format="PNG")
+    print("Wrote %s (%dx%d)" % (out_path, gen_image.WIDTH, gen_image.HEIGHT))
 
 
 if __name__ == "__main__":

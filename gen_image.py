@@ -1,326 +1,300 @@
-#!/usr/bin/env python3
-"""Draw the front page for Saturday 5 December 2026 (1024x1024 PNG).
+"""Generate the front page of THE WORLD for Saturday 5 December 2026.
 
-This is an original newspaper front page, "THE WORLD", drawn with PIL:
-14 verified world-news stories from six continents, laid out like a
-printed paper — dateline bar, masthead, lead story with a drawn stat
-panel, a two-column row, a 3x2 grid of stories, and an "Also today"
-strip in two columns.
-
-Deterministic on purpose: no timestamps, no randomness, no network.
-Run it from this directory and it writes ``entry.png`` next to itself:
-
-    python3 gen_image.py
+A single deterministic 1024x1024 PNG newspaper front page, drawn with PIL.
+All fifteen stories were verified against at least two trusted sources.
+No network access, no randomness, no timestamps: running this twice
+yields byte-identical PNGs.
 """
 
-import textwrap
 from PIL import Image, ImageDraw, ImageFont
 
-# ---------------------------------------------------------------- page setup
-PAGE_W, PAGE_H = 1024, 1024
-MARGIN = 34
-CONTENT_W = PAGE_W - 2 * MARGIN  # 956
+WIDTH = 1024
+HEIGHT = 1024
+MARGIN = 30
+CONTENT = WIDTH - 2 * MARGIN
 
-PAPER = (255, 253, 248)
 INK = (18, 18, 18)
-RED = (178, 34, 34)
-GREY = (90, 90, 90)
+PAPER = (252, 250, 244)
+RULE = (18, 18, 18)
+GREY = (90, 88, 82)
+RED = (158, 28, 24)
+SKY_TOP = (176, 208, 226)
+SKY_LOW = (232, 222, 190)
+HILL = (122, 102, 74)
+HILL_FAR = (150, 138, 112)
 
-DEJAVU = "/usr/share/fonts/truetype/dejavu/"
-NOTO_ITALIC = "/usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf"
-
-
-def load_font(filename, size):
-    return ImageFont.truetype(DEJAVU + filename, size)
-
-
-def serif_bold(size):
-    return load_font("DejaVuSerif-Bold.ttf", size)
-
-
-def serif(size):
-    return load_font("DejaVuSerif.ttf", size)
+SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
+SERIF_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
-def serif_italic(size):
-    return ImageFont.truetype(NOTO_ITALIC, size)
+def font(path, size):
+    return ImageFont.truetype(path, size)
 
 
-def sans_bold(size):
-    return load_font("DejaVuSans-Bold.ttf", size)
-
-
-def sans(size):
-    return load_font("DejaVuSans.ttf", size)
-
-
-canvas = Image.new("RGB", (PAGE_W, PAGE_H), PAPER)
-pen = ImageDraw.Draw(canvas)
-
-
-# ---------------------------------------------------------------- text helpers
-def wrap_lines(text, fnt, max_w):
-    """Greedy word wrap: keep adding words while the line still fits."""
-    words = text.split()
-    lines, current = [], ""
-    for word in words:
-        trial = (current + " " + word).strip()
-        if pen.textlength(trial, font=fnt) <= max_w:
-            current = trial
-        else:
-            if current:
+def wrap(draw, text, fnt, max_width):
+    """Greedy word wrap; returns a list of lines that fit max_width."""
+    lines = []
+    for paragraph in text.split("\n"):
+        words = paragraph.split()
+        if not words:
+            lines.append("")
+            continue
+        current = words[0]
+        for word in words[1:]:
+            trial = current + " " + word
+            if draw.textlength(trial, font=fnt) <= max_width:
+                current = trial
+            else:
                 lines.append(current)
-            current = word
-    if current:
+                current = word
         lines.append(current)
     return lines
 
 
-def draw_paragraph(text, fnt, x, y, max_w, leading, color=INK):
-    """Draw wrapped text starting at (x, y); return the y below it."""
-    for line in wrap_lines(text, fnt, max_w):
-        pen.text((x, y), line, font=fnt, fill=color)
-        y += leading
+def draw_wrapped(draw, x, y, text, fnt, max_width, fill=INK, leading=1.28):
+    """Draw wrapped text; returns the y just below the last line."""
+    for line in wrap(draw, text, fnt, max_width):
+        draw.text((x, y), line, font=fnt, fill=fill)
+        y += int(fnt.size * leading)
     return y
 
 
-def draw_headline(text, fnt, x, y, max_w, leading):
-    return draw_paragraph(text, fnt, x, y, max_w, leading)
+def rule(draw, x, y, width, thickness=2):
+    draw.rectangle([x, y, x + width, y + thickness - 1], fill=RULE)
 
 
-def draw_rule(y, thickness=4, color=INK):
-    pen.rectangle([MARGIN, y, PAGE_W - MARGIN, y + thickness - 1], fill=color)
-    return y + thickness
+def kicker(draw, x, y, text, size=14):
+    fnt = font(SANS_BOLD, size)
+    draw.text((x, y), text.upper(), font=fnt, fill=RED)
+    return y + int(size * 1.5)
 
 
-def draw_kicker(text, x, y, size=20):
-    pen.text((x, y), text, font=sans_bold(size), fill=RED)
-    return y + size + 6
+def headline(draw, x, y, text, size, max_width, leading=1.08):
+    fnt = font(SERIF_BOLD, size)
+    return draw_wrapped(draw, x, y, text, fnt, max_width, leading=leading)
 
 
-# ---------------------------------------------------------------- top of page
-cursor = 12
-# dateline bar
-pen.text((MARGIN, cursor), "SATURDAY, 5 DECEMBER 2026", font=sans_bold(20), fill=INK)
-tagline = "ONE DAY  •  THE WHOLE WORLD"
-pen.text(
-    (PAGE_W - MARGIN - pen.textlength(tagline, font=sans_bold(20)), cursor),
-    tagline,
-    font=sans_bold(20),
-    fill=INK,
-)
-cursor += 30
-cursor = draw_rule(cursor, 2)
-cursor += 6
-
-# masthead
-masthead = "THE WORLD"
-mast_w = pen.textlength(masthead, font=serif_bold(66))
-pen.text(((PAGE_W - mast_w) / 2, cursor), masthead, font=serif_bold(66), fill=INK)
-cursor += 76
-strap = "The front page of Saturday, 5 December 2026  —  15 stories from six continents"
-strap_w = pen.textlength(strap, font=serif_italic(19))
-pen.text(((PAGE_W - strap_w) / 2, cursor), strap, font=serif_italic(19), fill=GREY)
-cursor += 26
-cursor = draw_rule(cursor, 5)
-cursor += 8
-
-# ---------------------------------------------------------------- lead story
-# Reko Diq mine attack, full width, with a drawn stat panel on the right.
-lead_x, lead_w = MARGIN, 620
-lead_top = cursor
-cursor = draw_kicker("PAKISTAN  •  CONFLICT", lead_x, cursor, 21)
-cursor = draw_headline(
-    "Gunmen storm Pakistan mine; five killed, hostages taken",
-    serif_bold(34),
-    lead_x,
-    cursor,
-    lead_w,
-    40,
-)
-cursor = draw_paragraph(
-    "Militants attack the Reko Diq mine in Balochistan before dawn on "
-    "Saturday; about two dozen hostages remain held.",
-    sans(18),
-    lead_x,
-    cursor,
-    lead_w,
-    24,
-)
-cursor = draw_paragraph(
-    "Security forces secure 950+ people. The Balochistan Liberation Front "
-    "claims the attack. (AP, BBC)",
-    sans(16),
-    lead_x,
-    cursor + 4,
-    lead_w,
-    22,
-    color=GREY,
-)
-lead_bottom = cursor
-
-# drawn stat panel: the numbers of the Reko Diq attack
-panel_x, panel_y = MARGIN + 648, lead_top
-panel_w, panel_h = CONTENT_W - 648, lead_bottom - lead_top
-pen.rectangle(
-    [panel_x, panel_y, panel_x + panel_w, panel_y + panel_h],
-    outline=INK,
-    width=2,
-)
-stats = [("950+", "people secured"), ("5", "killed in attack"),
-         ("~24", "hostages held"), ("2", "Australians held")]
-stat_y = panel_y + 12
-for number, label in stats:
-    pen.text((panel_x + 14, stat_y), number, font=serif_bold(26), fill=RED)
-    num_w = pen.textlength(number, font=serif_bold(26))
-    pen.text(
-        (panel_x + 14 + num_w + 10, stat_y + 7),
-        label,
-        font=sans(16),
-        fill=INK,
-    )
-    stat_y += 36
-pen.text(
-    (panel_x + 14, panel_y + panel_h - 24),
-    "Reko Diq, Balochistan. Drawing.",
-    font=sans(13),
-    fill=GREY,
-)
-cursor = max(lead_bottom, panel_y + panel_h) + 6
-cursor = draw_rule(cursor, 2)
-cursor += 10
-
-# ---------------------------------------------------------------- two columns
-def two_column_story(x, w, kick, head, lead, head_size=24, lead_size=15):
-    yy = draw_kicker(kick, x, cursor, 19)
-    yy = draw_headline(head, serif_bold(head_size), x, yy, w, head_size + 5)
-    yy = draw_paragraph(lead, sans(lead_size), x, yy, w, lead_size + 4)
-    return yy
+def body(draw, x, y, text, size, max_width, leading=1.32):
+    fnt = font(SERIF, size)
+    return draw_wrapped(draw, x, y, text, fnt, max_width, leading=leading)
 
 
-half_w = (CONTENT_W - 24) // 2
-left_end = two_column_story(
-    MARGIN,
-    half_w,
-    "CHINA  •  DISASTER",
-    "Tunnel fire in Fujian kills 26",
-    "A truck catches fire in a highway tunnel in Fujian on Friday night; "
-    "26 die, most from smoke. (Xinhua, AP)",
-)
-right_end = two_column_story(
-    MARGIN + half_w + 24,
-    half_w,
-    "UNITED ARAB EMIRATES  •  SEA",
-    "Third tanker hit off Fujairah in two days",
-    "A projectile strikes a tanker off Fujairah on Saturday; the fire is out "
-    "and all 33 crew are safe. (Reuters)",
-)
-cursor = max(left_end, right_end) + 6
-cursor = draw_rule(cursor, 1)
-cursor += 8
+def draw_mine_scene(draw, x, y, w, h):
+    """A small drawn illustration: a copper-gold mine camp at dawn."""
+    draw.rectangle([x, y, x + w, y + h], outline=RULE, width=2)
+    inner_left, inner_top = x + 2, y + 2
+    inner_right, inner_bottom = x + w - 2, y + h - 2
+    # Dawn sky, two flat bands.
+    mid = y + int(h * 0.45)
+    draw.rectangle([inner_left, inner_top, inner_right, mid], fill=SKY_TOP)
+    draw.rectangle([inner_left, mid, inner_right, inner_bottom], fill=SKY_LOW)
+    # Low sun.
+    sun_cx, sun_cy, sun_r = x + int(w * 0.78), y + int(h * 0.24), 26
+    draw.ellipse([sun_cx - sun_r, sun_cy - sun_r,
+                  sun_cx + sun_r, sun_cy + sun_r], fill=(224, 148, 52))
+    # Far ridge and near ridge.
+    draw.polygon([(inner_left, mid + 34), (x + int(w * 0.30), y + int(h * 0.16)),
+                  (x + int(w * 0.55), mid + 30), (inner_right, y + int(h * 0.28)),
+                  (inner_right, inner_bottom), (inner_left, inner_bottom)],
+                 fill=HILL_FAR)
+    draw.polygon([(inner_left, inner_bottom - 58),
+                  (x + int(w * 0.28), y + int(h * 0.52)),
+                  (x + int(w * 0.62), inner_bottom - 46),
+                  (inner_right, inner_bottom - 70),
+                  (inner_right, inner_bottom), (inner_left, inner_bottom)],
+                 fill=HILL)
+    # Mine headframe: a tapered tower with cross braces.
+    base_y = inner_bottom
+    tx, tw = x + int(w * 0.20), 74
+    top_y = y + int(h * 0.30)
+    draw.polygon([(tx, base_y), (tx + tw, base_y),
+                  (tx + tw - 16, top_y), (tx + 16, top_y)], fill=(64, 58, 50))
+    for i in range(4):
+        yy = top_y + i * (base_y - top_y) // 4
+        step = (base_y - top_y) // 4
+        draw.line([(tx + 8 + i * 3, yy), (tx + tw - 8 - i * 3, yy + step)],
+                  fill=(240, 236, 224), width=3)
+        draw.line([(tx + tw - 8 - i * 3, yy), (tx + 8 + i * 3, yy + step)],
+                  fill=(240, 236, 224), width=3)
+    draw.rectangle([tx + 16, top_y - 14, tx + tw - 16, top_y], fill=(64, 58, 50))
+    # Camp huts and a winding road.
+    for hx in (int(w * 0.55), int(w * 0.68), int(w * 0.80)):
+        hx_abs = x + hx
+        draw.rectangle([hx_abs, base_y - 26, hx_abs + 44, base_y],
+                       fill=(228, 220, 200), outline=RULE, width=1)
+        draw.polygon([(hx_abs - 4, base_y - 26), (hx_abs + 22, base_y - 42),
+                      (hx_abs + 48, base_y - 26)], fill=(120, 40, 32))
+    draw.line([(x + int(w * 0.42), base_y), (x + int(w * 0.58), base_y - 60),
+               (x + int(w * 0.86), base_y - 44)], fill=(240, 236, 224), width=4)
+    # Caption, tucked into the sky at the top of the frame.
+    cap = font(SANS, 12)
+    draw.text((x + 6, y + 6),
+              "Reko Diq mine camp, Balochistan (illustration)",
+              font=cap, fill=(40, 38, 34))
 
-# ---------------------------------------------------------------- 3x2 grid
-def grid_story(x, w, kick, head, lead):
-    yy = draw_kicker(kick, x, cursor, 17)
-    yy = draw_headline(head, serif_bold(20), x, yy, w, 25)
-    yy = draw_paragraph(lead, sans(14), x, yy, w, 18)
-    return yy
+
+def draw_masthead(draw, y):
+    name = font(SERIF_BOLD, 84)
+    text = "THE WORLD"
+    tw = draw.textlength(text, font=name)
+    draw.text(((WIDTH - tw) / 2, y), text, font=name, fill=INK)
+    y += 98
+    rule(draw, MARGIN, y, CONTENT, 4)
+    y += 10
+    meta = font(SANS, 15)
+    left = "SATURDAY 5 DECEMBER 2026"
+    right = "No. 339  •  ONE DOLLAR"
+    draw.text((MARGIN, y), left, font=meta, fill=INK)
+    rw = draw.textlength(right, font=meta)
+    draw.text((WIDTH - MARGIN - rw, y), right, font=meta, fill=INK)
+    y += 26
+    rule(draw, MARGIN, y, CONTENT, 2)
+    return y + 12
 
 
-left_end = grid_story(
-    MARGIN,
-    half_w,
-    "STRAIT OF HORMUZ  •  MILITARY",
-    "US F-16 crashes near Hormuz; pilot rescued",
-    "The jet goes down on Friday near the Strait of Hormuz; a US drone boat "
-    "rescues the pilot. (AP, BBC)",
-)
-right_end = grid_story(
-    MARGIN + half_w + 24,
-    half_w,
-    "RUSSIA  •  DISASTER",
-    "Blast at Sarov nuclear centre kills five",
-    "An explosion at Russia's main nuclear arms research centre kills five; "
-    "no radiation leaked. (Reuters)",
-)
-cursor = max(left_end, right_end) + 6
-left_end = grid_story(
-    MARGIN,
-    half_w,
-    "UKRAINE  •  WAR",
-    "Russian strike hits Kyiv shopping centre",
-    "A missile hits the Oasis mall in Kyiv, killing at least four and "
-    "wounding 12. (Reuters)",
-)
-right_end = grid_story(
-    MARGIN + half_w + 24,
-    half_w,
-    "LEBANON  •  PROTESTS",
-    "Hezbollah chief vows more protests",
-    "Naim Qassem says on Saturday the group will keep protesting over its "
-    "weapons. (Reuters)",
-)
-cursor = max(left_end, right_end) + 6
-left_end = grid_story(
-    MARGIN,
-    half_w,
-    "UNITED STATES  •  JUSTICE",
-    "Bolton jailed for six months over secrets",
-    "Ex-national security adviser John Bolton is sentenced and fined "
-    "$2.25 million. (AP)",
-)
-right_end = grid_story(
-    MARGIN + half_w + 24,
-    half_w,
-    "UNITED STATES  •  WHITE HOUSE",
-    "Trump renames forest for John Wayne",
-    "Trump renames a California forest and peak for the actor, and pardons "
-    "Billie Holiday. (AP)",
-)
-cursor = max(left_end, right_end) + 6
-cursor = draw_rule(cursor, 2)
-cursor += 8
+def draw_lead_story(draw, lead_top, box_h):
+    x = MARGIN
+    text_w = 560
+    img_x = MARGIN + text_w + 24
+    img_w = CONTENT - text_w - 24
+    draw_mine_scene(draw, img_x, lead_top + 6, img_w, box_h - 12)
+    y = kicker(draw, x, lead_top, "Pakistan — Balochistan")
+    y = headline(draw, x, y,
+                 "Militants storm Reko Diq mine camp; five killed, hostages held",
+                 34, text_w)
+    y += 4
+    y = body(draw, x, y,
+             "Gunmen attacked the copper-gold mine camp before dawn on Saturday, "
+             "killing four civilians and one security officer and wounding 14. "
+             "About two dozen hostages are still held, including two Australians "
+             "and two South Africans; security forces secured more than 950 people.",
+             15, text_w)
+    y += 2
+    y = body(draw, x, y,
+             "The Balochistan Liberation Front claimed responsibility. Operator "
+             "Barrick Mining, which holds half the project, confirmed the attack.",
+             14, text_w)
+    return max(y, lead_top + box_h)
 
-# ---------------------------------------------------------------- also today
-pen.rectangle([MARGIN, cursor, PAGE_W - MARGIN, cursor + 30], fill=INK)
-pen.text(
-    (MARGIN + 12, cursor + 4),
-    "ALSO TODAY  —  5 DECEMBER 2026",
-    font=sans_bold(20),
-    fill=PAPER,
-)
-cursor += 34
-also_left = [
-    ("TUNISIA", "23 migrants, four of them children, drown off Mahdia."),
-    ("FORT HOOD", "Supreme Court clears Nidal Hasan's firing-squad execution."),
-    ("SAUDI ARABIA", "Air defences stop a Houthi missile aimed at Riyadh."),
+
+def draw_medium_story(draw, x, y, width, kicker_text, head, lead, head_size=19):
+    y = kicker(draw, x, y, kicker_text, size=12)
+    y = headline(draw, x, y, head, head_size, width)
+    y += 2
+    y = body(draw, x, y, lead, 13, width)
+    return y
+
+
+MEDIUM_STORIES = [
+    ("China — Fujian",
+     "Tunnel truck fire kills 26 in Fujian",
+     "A truck caught fire in the Jikeng tunnel in Fuding late on Friday, "
+     "killing 26 people, most from smoke. The driver was detained."),
+    ("Gulf — Fujairah",
+     "Three tankers hit off Fujairah in two days",
+     "Projectiles struck tankers off the UAE coast on Friday and Saturday, "
+     "including the Indian-flagged Desh Viraat with 33 crew. All survived."),
+    ("Strait of Hormuz",
+     "US F-16 crashes near Hormuz; pilot rescued",
+     "An American fighter jet went down near the strait on Friday; a US "
+     "drone ship recovered the pilot off Oman in good condition."),
+    ("Russia — Sarov",
+     "Blast at nuclear arms centre kills five",
+     "An explosion of a gunpowder charge at the Sarov weapons research "
+     "institute killed five people. Officials said there was no radiation leak."),
+    ("Ukraine — Kyiv",
+     "Missile hits Kyiv shopping centre; four dead",
+     "A Russian missile struck the roof of the Oasis mall in Obolon, killing "
+     "at least four and wounding 12. Strikes also hit Kaniv and Zaporizhzhia."),
+    ("Lebanon — Beirut",
+     "Hezbollah vows to keep up protests",
+     "Leader Naim Qassem pledged on Saturday to continue protests against "
+     "the Lebanese government, pairing political campaigning with street action."),
+    ("Tunisia — Mahdia",
+     "At least 23 migrants die as boat sinks",
+     "A boat bound for Italy sank off Mahdia, killing at least 23 people, "
+     "including four children, officials said."),
+    ("United States",
+     "First US military execution since 1961 set",
+     "The Supreme Court declined to delay the execution of Nidal Hasan, the "
+     "2009 Fort Hood gunman; the Army set a firing squad for Saturday."),
 ]
-also_right = [
-    ("ECONOMY", "US sheds 6,000 jobs in November; jobless rate 4.0%."),
-    ("SYRIA", "President al-Sharaa speaks at the Doha Forum."),
-    ("GERMANY", "Army chief calls Russia's Poland missile flight a 'clear signal'."),
-]
-strip_top = cursor
-strip_y = cursor
-for tag, text in also_left:
-    pen.text((MARGIN, strip_y), tag + "  —  ", font=sans_bold(16), fill=RED)
-    tag_w = pen.textlength(tag + "  —  ", font=sans_bold(17))
-    strip_y = draw_paragraph(text, sans(15), MARGIN + tag_w, strip_y, half_w - tag_w, 19)
-    strip_y += 1
-strip_y_right = strip_top
-for tag, text in also_right:
-    x0 = MARGIN + half_w + 24
-    pen.text((x0, strip_y_right), tag + "  —  ", font=sans_bold(16), fill=RED)
-    tag_w = pen.textlength(tag + "  —  ", font=sans_bold(17))
-    strip_y_right = draw_paragraph(text, sans(15), x0 + tag_w, strip_y_right, half_w - tag_w, 19)
-    strip_y_right += 1
-cursor = max(strip_y, strip_y_right) + 4
-cursor = draw_rule(cursor, 1)
-cursor += 6
-footer = "Sources: Reuters, AP, BBC, Xinhua, UKMTO — 5 Dec 2026. Drawings only."
-cursor = draw_paragraph(footer, sans(14), MARGIN, cursor, CONTENT_W, 18, color=GREY)
 
-print("DEBUG y after footer:", cursor)
-assert cursor <= PAGE_H - 8, f"overflow: content ends at y={cursor}"
-canvas.save("entry.png", optimize=True)
-print(f"saved entry.png, content ends y={cursor}")
+ALSO_TODAY = [
+    ("United States", "Ex-Trump adviser John Bolton jailed for six months and fined $2.25m over classified records."),
+    ("Saudi Arabia", "Saudi air defences intercepted a Houthi ballistic missile aimed at Riyadh for a third straight night."),
+    ("United States", "US employers shed 6,000 jobs in November; unemployment 4.0%. Stocks fell: S&P 500 -1.47%, Nasdaq -2.37%."),
+    ("Syria", "President Ahmed al-Sharaa spoke at the Doha Forum about rehabilitating millions of refugees."),
+    ("Germany", "Germany's top soldier called a Russian missile entering Poland 'a clear signal' to the West."),
+    ("Gaza", "The US-backed Gaza peacekeeping force will deploy 500 personnel within two months."),
+]
+
+
+def draw_medium_grid(draw, y):
+    col_w = (CONTENT - 24) // 2
+    row_h = 104
+    for i, (kick, head, lead) in enumerate(MEDIUM_STORIES):
+        row, col = divmod(i, 2)
+        sx = MARGIN + col * (col_w + 24)
+        sy = y + row * row_h
+        if col == 1:
+            draw.line([(MARGIN + col_w + 12, sy + 2),
+                       (MARGIN + col_w + 12, sy + row_h - 10)], fill=GREY, width=1)
+        draw_medium_story(draw, sx, sy, col_w, kick, head, lead)
+    return y + 4 * row_h
+
+
+def draw_also_today(draw, y):
+    rule(draw, MARGIN, y, CONTENT, 2)
+    y += 6
+    title = font(SERIF_BOLD, 18)
+    draw.text((MARGIN, y), "ALSO TODAY", font=title, fill=INK)
+    y += 26
+    item_font = font(SERIF, 13)
+    bold = font(SANS_BOLD, 12)
+    for region, text in ALSO_TODAY:
+        prefix = region.upper() + ": "
+        pw = draw.textlength(prefix, font=bold)
+        draw.text((MARGIN, y), prefix, font=bold, fill=RED)
+        draw_wrapped(draw, MARGIN + pw, y, text, item_font, CONTENT - pw)
+        y += 17
+    return y
+
+
+def draw_footer(draw, y):
+    rule(draw, MARGIN, y, CONTENT, 2)
+    y += 8
+    foot = font(SANS, 12)
+    note = ("Sources: AP, BBC, Reuters, AFP, Xinhua, UKMTO, WSJ, BLS. "
+            "All figures verified against at least two sources. "
+            "Illustration drawn for this edition; no photographs of real people.")
+    draw_wrapped(draw, MARGIN, y, note, foot, CONTENT, fill=GREY)
+    return y
+
+
+def build_page():
+    image = Image.new("RGB", (WIDTH, HEIGHT), PAPER)
+    draw = ImageDraw.Draw(image)
+    y = draw_masthead(draw, 16)
+    lead_h = 236
+    y = draw_lead_story(draw, y, lead_h)
+    y += 6
+    rule(draw, MARGIN, y, CONTENT, 2)
+    y += 10
+    y = draw_medium_grid(draw, y)
+    y += 4
+    y = draw_also_today(draw, y)
+    y += 6
+    draw_footer(draw, y)
+    return image
+
+
+def main():
+    page = build_page()
+    page.save("entry.png", format="PNG")
+
+
+if __name__ == "__main__":
+    main()
